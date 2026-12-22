@@ -8,6 +8,24 @@ public class PreferenceConfig {
 
     public static final String CHOOSE = "choose";
     public static final String VOLUME_LEVEL = "volume_level";
+    private static final String TEXT_DELAY = "text_delay_ms";
+    private static final String AUTO_DELAY = "auto_delay_ms";
+
+    public static int getTextDelay(Context context) {
+        return Math.max(0, Math.min(75, context.getSharedPreferences(REFERENCE, Context.MODE_PRIVATE).getInt(TEXT_DELAY, 25)));
+    }
+
+    public static void setTextDelay(Context context, int milliseconds) {
+        context.getSharedPreferences(REFERENCE, Context.MODE_PRIVATE).edit().putInt(TEXT_DELAY, Math.max(0, Math.min(75, milliseconds))).apply();
+    }
+
+    public static int getAutoDelay(Context context) {
+        return Math.max(1000, Math.min(8000, context.getSharedPreferences(REFERENCE, Context.MODE_PRIVATE).getInt(AUTO_DELAY, 2500)));
+    }
+
+    public static void setAutoDelay(Context context, int milliseconds) {
+        context.getSharedPreferences(REFERENCE, Context.MODE_PRIVATE).edit().putInt(AUTO_DELAY, Math.max(1000, Math.min(8000, milliseconds))).apply();
+    }
 
     public static final String IVAN = "ivan";
     public static final String KATYA = "katya";//сестра івана
@@ -44,7 +62,7 @@ public class PreferenceConfig {
 
     public static float getVolumeLevel(Context context) {
         SharedPreferences pref = context.getSharedPreferences(REFERENCE, Context.MODE_PRIVATE);
-        return pref.getFloat(VOLUME_LEVEL, 100.0f);
+        return Math.max(0f, Math.min(1f, pref.getFloat(VOLUME_LEVEL, 0.6f)));
     }
 
     public static void setIvanValue(Context context, int value) {

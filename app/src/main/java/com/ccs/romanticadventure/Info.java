@@ -1,53 +1,18 @@
 package com.ccs.romanticadventure;
 
 import android.app.Activity;
-import android.content.pm.ActivityInfo;
 import android.os.Bundle;
-import android.os.Handler;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AppCompatActivity;
-
 public class Info extends Activity {
-    private ScrollView scrollView;
-    private TextView textView;
-    private Handler handler;
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
         setContentView(R.layout.activity_info);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        scrollView = findViewById(R.id.scrollView);
-        textView = findViewById(R.id.textView);
-        handler = new Handler();
-
-        View decorView = getWindow().getDecorView();
-        int uiOptions = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_FULLSCREEN;
-        decorView.setSystemUiVisibility(uiOptions);
-
-        // Пример текста для отображения
-        String longText = "Mr_maderator_YT - головний кодер, редактор фотографій, сюжет\n" +
-                "Costic Antonii a.k.a ssokeer - QA, сюжет\n" +
-                "amygoxy - робота з фотографіями, тестувальник \n" +
-                "man_humor - тестувальник \n" +
-                "\n" +
-                "Dalee-3 - створювач картинок (yes)";
-
-        // Устанавливаем текст
-        textView.setText(longText);
-
-        // Автоматическая прокрутка до конца текста
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                scrollView.fullScroll(ScrollView.FOCUS_DOWN);
-            }
-        }, 100);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        ((TextView) findViewById(R.id.textView)).setText("Візуальна новела про Івана, його родину та загадкові сни.\n\nКОМАНДА\nMr_maderator_YT — код, графіка, сюжет\nCostic Antonii (ssokeer) — QA, сюжет\namygoxy — графіка, тестування\nman_humor — тестування\n\nІлюстрації створені за допомогою DALL·E 3.");
+        findViewById(R.id.back).setOnClickListener(v -> finish());
     }
 }

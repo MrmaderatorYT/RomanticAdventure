@@ -1,24 +1,21 @@
 package com.ccs.romanticadventure;
 
-import android.annotation.SuppressLint;
-import android.content.pm.ActivityInfo;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.os.Handler;
+import android.view.Gravity;
+import android.view.MotionEvent;
 import android.text.method.ScrollingMovementMethod;
-import android.util.DisplayMetrics;
-import android.util.Log;
-import android.util.TypedValue;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.webkit.JavascriptInterface;
-import android.webkit.WebChromeClient;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
@@ -26,247 +23,346 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.ccs.romanticadventure.data.PreferenceConfig;
-import com.ccs.romanticadventure.system.ExitConfirmationDialog;
-
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.Date;
 import java.util.List;
-import java.util.Map;
 
-public class Game_First_Activity extends MainActivity {
-
-    private WebView webView;
-    private int katya, choose, textIndex = 0, value, indexArray, delayBetweenCharacters = 40, //затримка між спавном символів
-            delayBetweenTexts = 2000; // затримка між спавнінгом іншого тексту з масиву;
-
-    private static final int dialogContainerId = View.generateViewId(); // Генерируем уникальный идентификатор для контейнера
-    private List<Integer> specialIndexes = Arrays.asList(0, 1, 3); // Індекси, які потрібно перевіряти
-
-    float volumeLvl;
-    MediaPlayer mediaPlayer;
-    boolean type, historyBlockIsVisible = false, animationInProgress;
-    private Button history, save, load;
+public class Game_First_Activity extends Activity {
+    private static final String SAVE = "novel_save";
+    private final Handler handler = new Handler();
+    private final ArrayList<Pair> textArray = new ArrayList<>();
+    private final ArrayList<Integer> history = new ArrayList<>();
     private RelativeLayout bg;
-    private TextView textElement, nameElement;
-    private ArrayList<Pair> textArray = new ArrayList<>();
-    private LinearLayout buttonContainer;
-
+    private TextView dialog, name;
+    private LinearLayout choices;
+    private MediaPlayer player;
+    private int index, character;
+    private boolean typing, auto, stopped, hidden;
+    private String currentText = "";
 
     private static class Pair {
-        String name;
-        String text;
+        String name, text;
         int value;
-        List <Choice> choices;
-
+        List<Choice> choices;
         Pair(int value, String name, String text, List<Choice> choices) {
-            this.name = name;
-            this.text = text;
-            this.value = value;
-            this.choices = choices;
-
+            this.value = value; this.name = name; this.text = text; this.choices = choices;
         }
     }
     private static class Choice {
-        String text;
-        int nextIndex;
-
-        Choice(String text, int nextIndex) {
-            this.text = text;
-            this.nextIndex = nextIndex;
-        }
+        String text; int nextIndex;
+        Choice(String text, int nextIndex) { this.text = text; this.nextIndex = nextIndex; }
     }
 
-    @SuppressLint({"SetJavaScriptEnabled", "WrongViewCast"})
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
         setContentView(R.layout.activity_game_first);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        choose = PreferenceConfig.getChoose(this);
-        history = findViewById(R.id.buttonHistory);
-        save = findViewById(R.id.fastSave_btn);
-        load = findViewById(R.id.fastLoad_btn);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN);
         bg = findViewById(R.id.bg);
-        textElement = findViewById(R.id.dialog);
-        nameElement = findViewById(R.id.name);
-        type = PreferenceConfig.getAnimSwitchValue(this);
-        buttonContainer = findViewById(R.id.button_container);
-        value = PreferenceConfig.getValue(this);
-
+        dialog = findViewById(R.id.dialog);
+        dialog.setMovementMethod(new ScrollingMovementMethod());
+        dialog.setOnTouchListener(new View.OnTouchListener() {
+            float startY;
+            boolean moved;
+            @Override public boolean onTouch(View view, MotionEvent event) {
+                if (event.getAction() == MotionEvent.ACTION_DOWN) { startY = event.getY(); moved = false; }
+                if (event.getAction() == MotionEvent.ACTION_MOVE && Math.abs(event.getY() - startY) > 12) moved = true;
+                boolean handled = dialog.getText() instanceof android.text.Spannable && dialog.getMovementMethod().onTouchEvent(dialog, (android.text.Spannable) dialog.getText(), event);
+                if (event.getAction() == MotionEvent.ACTION_UP && !moved) { advance(); return true; }
+                return handled || event.getAction() == MotionEvent.ACTION_DOWN;
+            }
+        });
+        name = findViewById(R.id.name);
+        choices = findViewById(R.id.button_container);
         initializeTextArray();
-
-        View decorView = getWindow().getDecorView();
-        int uiOptions = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_FULLSCREEN;
-        decorView.setSystemUiVisibility(uiOptions);
-        volumeLvl = PreferenceConfig.getVolumeLevel(this);
-        mediaPlayer = MediaPlayer.create(this, R.raw.school);
-        mediaPlayer.setLooping(true);
-        mediaPlayer.setVolume(volumeLvl, volumeLvl);
-
-        history.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (!historyBlockIsVisible) {
-                    showHistoryDialog();
-                } else {
-                    hideHistoryDialog();
-                }
-            }
-        });
-
-        // Start text animation
-        animateText();
-
-        load.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                quickLoad();
-            }
-        });
-        save.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                quickSave();
-            }
-        });
-    }
-
-    @Override
-    public void onBackPressed() {
-        ExitConfirmationDialog.showExitConfirmationDialog(this);
-    }
-
-    private void quickLoad() {
-        textElement.setText("");
-        textIndex = value;
-    }
-
-    private void quickSave() {
-        // Реализация быстрого сохранения
-        PreferenceConfig.setValue(getApplicationContext(), textIndex);
-    }
-
-    private void showHistoryDialog() {
-        historyBlockIsVisible = true;
-        // Створення діалогового контейнера
-        LinearLayout dialogContainer = new LinearLayout(this);
-        dialogContainer.setId(dialogContainerId);
-        dialogContainer.setLayoutParams(new ViewGroup.LayoutParams(
-                convertDpToPx(300), // Ширина контейнера
-                convertDpToPx(200) // Висота контейнера
-        ));
-        dialogContainer.setOrientation(LinearLayout.VERTICAL);
-        dialogContainer.setBackgroundColor(Color.WHITE); // Білий колір фону
-        dialogContainer.setPadding(convertDpToPx(10), convertDpToPx(10), convertDpToPx(10), convertDpToPx(10)); // Відступи всередині контейнера
-        dialogContainer.setBackgroundResource(R.drawable.pink_bg); // Границя контейнера
-        dialogContainer.setX(getScreenWidth() / 2f - convertDpToPx(150)); // Положення по горизонталі
-        dialogContainer.setY(getScreenHeight() / 2f - convertDpToPx(100)); // Положення по вертикалі
-
-        // Створення елемента для відображення тексту
-        LinearLayout textContainer = new LinearLayout(this);
-        textContainer.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-        ));
-        textContainer.setOrientation(LinearLayout.VERTICAL);
-        textContainer.setScrollbarFadingEnabled(false);
-        textContainer.setVerticalScrollBarEnabled(true);
-        textContainer.setHorizontalScrollBarEnabled(false);
-
-        // Додавання кожного ключа та значення з HashMap до текстового елемента
-        for (int i = 0; i < textIndex; i++) {
-            Pair pair = textArray.get(i);
-
-            TextView textView = new TextView(this);
-            textView.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-            ));
-            textView.setText(pair.name + ": " + pair.text);
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            textView.setLineSpacing(0, 1.5f);
-            textContainer.addView(textView);
-            Log.d("TextIndex", String.valueOf(textIndex));
+        auto = PreferenceConfig.getAnimSwitchValue(this);
+        bg.setOnClickListener(v -> { if (hidden) setHidden(false); else advance(); });
+        findViewById(R.id.dialogue_panel).setOnClickListener(v -> advance());
+        findViewById(R.id.buttonHistory).setOnClickListener(v -> showHistory());
+        findViewById(R.id.fastSave_btn).setOnClickListener(v -> save());
+        findViewById(R.id.fastLoad_btn).setOnClickListener(v -> load());
+        findViewById(R.id.hide_dialog).setOnClickListener(v -> setHidden(true));
+        findViewById(R.id.game_settings).setOnClickListener(v -> startActivity(new Intent(this, Settings.class)));
+        findViewById(R.id.game_menu).setOnClickListener(v -> confirmMenu());
+        if (state != null) {
+            index = state.getInt("index", 0);
+            ArrayList<Integer> restored = state.getIntegerArrayList("history");
+            if (restored != null) history.addAll(restored);
         }
-
-        // Додавання текстового елемента до діалогового контейнера
-        dialogContainer.addView(textContainer);
-
-        // Додавання діалогового контейнера до кореневої розмітки активності
-        ((ViewGroup) getWindow().getDecorView().getRootView()).addView(dialogContainer);
+        showLine();
     }
-
-    // Метод для преобразования dp в px
-    private int convertDpToPx(int dp) {
-        float scale = getResources().getDisplayMetrics().density;
-        return (int) (dp * scale + 0.5f);
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("index", index); out.putIntegerArrayList("history", history);
     }
-
-    // Метод для получения ширины экрана
-    private int getScreenWidth() {
-        DisplayMetrics displayMetrics = new DisplayMetrics();
-        getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
-        return displayMetrics.widthPixels;
-    }
-
-    // Метод для получения высоты экрана
-    private int getScreenHeight() {
-        DisplayMetrics displayMetrics = new DisplayMetrics();
-        getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
-        return displayMetrics.heightPixels;
-    }
-
-    private void hideHistoryDialog() {
-        historyBlockIsVisible = false;
-        ViewGroup rootView = (ViewGroup) getWindow().getDecorView().getRootView();
-        View dialogContainer = rootView.findViewById(dialogContainerId);
-        if (dialogContainer != null) {
-            rootView.removeView(dialogContainer);
+    @Override protected void onStart() {
+        super.onStart();
+        player = MediaPlayer.create(this, R.raw.school);
+        if (player != null) {
+            float volume = Math.max(0f, Math.min(1f, PreferenceConfig.getVolumeLevel(this)));
+            player.setVolume(volume, volume); player.setLooping(true); player.start();
         }
     }
-
-    private void animateText() {
-        if (textIndex < textArray.size()) {
-            Pair pair = textArray.get(textIndex);
-
-            // Якщо ключ не містить спешл значення, показати ім'я
-            if (specialIndexes.contains(textIndex)) {
-                nameElement.setText(pair.name);
+    @Override protected void onStop() {
+        stopped = true;
+        handler.removeCallbacksAndMessages(null);
+        if (player != null) { player.release(); player = null; }
+        super.onStop();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        auto = PreferenceConfig.getAnimSwitchValue(this);
+        if (stopped) { stopped = false; resumeAfterSlots(); }
+    }
+    @Override public void onBackPressed() {
+        if (hidden) setHidden(false); else confirmMenu();
+    }
+    private void setHidden(boolean value) {
+        hidden = value;
+        handler.removeCallbacksAndMessages(null);
+        findViewById(R.id.game_toolbar).setVisibility(value ? View.INVISIBLE : View.VISIBLE);
+        findViewById(R.id.dialogue_panel).setVisibility(value ? View.INVISIBLE : View.VISIBLE);
+        choices.setVisibility(value ? View.INVISIBLE : View.VISIBLE);
+        if (!value) resumeAfterSlots();
+    }
+    private void confirmMenu() {
+        handler.removeCallbacksAndMessages(null);
+        AlertDialog confirmation = new AlertDialog.Builder(this)
+                .setTitle("Повернутися до меню?")
+                .setMessage("Незбережений прогрес буде втрачено.")
+                .setNegativeButton("Скасувати", null)
+                .setPositiveButton("До меню", (d, which) -> finish()).create();
+        confirmation.setOnDismissListener(d -> { if (!isFinishing()) resumeAfterSlots(); });
+        confirmation.show();
+    }
+    private void showLine() {
+        handler.removeCallbacksAndMessages(null);
+        choices.removeAllViews();
+        if (index < 0 || index >= textArray.size()) {
+            name.setText("КІНЕЦЬ"); dialog.setText("Дякуємо за гру.");
+            addChoice("Повернутися до меню", -1);
+            typing = false; return;
+        }
+        Pair line = textArray.get(index);
+        String note = line.text.toLowerCase(java.util.Locale.ROOT);
+        if (note.startsWith("задержка") || note.startsWith("тут задержка") || note.startsWith("сделать чёрный экран") || note.startsWith("спавним фотку") || note.startsWith("єтот текст нужно")) { index++; showLine(); return; }
+        String text = line.text;
+        String speaker = "Оповідач";
+        int colon = text.indexOf(':');
+        if (colon > 0 && colon < 25 && !text.startsWith("[") && !text.startsWith("*")) {
+            speaker = text.substring(0, colon).trim(); text = text.substring(colon + 1).trim();
+        } else if ("Мысли".equals(line.name)) speaker = "Думки";
+        name.setText(speaker);
+        currentText = text.replace("*", "").replace("#", "");
+        dialog.setText(""); character = 0; typing = true;
+        updateBackground();
+        if (PreferenceConfig.getTextDelay(this) == 0) finishTyping();
+        else handler.post(typeCharacter);
+    }
+    private final Runnable typeCharacter = new Runnable() {
+        @Override public void run() {
+            if (!typing) return;
+            if (character < currentText.length()) {
+                character++;
+                dialog.setText(currentText.substring(0, character), TextView.BufferType.SPANNABLE);
+                handler.postDelayed(this, PreferenceConfig.getTextDelay(Game_First_Activity.this));
+            } else finishTyping();
+        }
+    };
+    private void finishTyping() {
+        handler.removeCallbacksAndMessages(null);
+        typing = false; dialog.setText(currentText, TextView.BufferType.SPANNABLE);
+        if (showChoices()) return;
+        if (auto && !hidden) handler.postDelayed(this::advance, PreferenceConfig.getAutoDelay(this));
+    }
+    private void advance() {
+        if (index >= textArray.size()) return;
+        if (typing) { finishTyping(); return; }
+        if (choices.getChildCount() > 0) return;
+        history.add(index);
+        switch (index) {
+            case 45: index = 47; break;
+            case 61: index = textArray.size(); break;
+            case 82: index = 87; break;
+            case 87: case 88: index = 89; break;
+            case 93: index = 96; break;
+            case 96: case 97: index = 101; break;
+            case 145: index = 148; break;
+            case 195: index = 198; break;
+            case 264: index = 266; break;
+            case 313: index = 314; break;
+            case 324: index = 326; break;
+            case 326: index = 328; break;
+            case 329: index = 333; break;
+            case 333: index = 335; break;
+            case 335: index = 337; break;
+            case 337: index = 339; break;
+            case 339: index = 341; break;
+            case 341: index = 343; break;
+            case 343: index = 345; break;
+            case 345: index = 347; break;
+            case 347: index = 349; break;
+            case 349: index = 351; break;
+            case 351: index = 353; break;
+            case 327: index = 330; break;
+            case 332: index = 334; break;
+            case 334: index = 336; break;
+            case 336: index = 338; break;
+            case 338: index = 340; break;
+            case 340: index = 342; break;
+            case 342: index = 344; break;
+            case 344: index = 346; break;
+            case 346: index = 348; break;
+            case 348: index = 350; break;
+            case 350: index = 352; break;
+            case 352: index = 376; break;
+            case 382: index = 384; break;
+            case 384: index = 386; break;
+            case 386: index = 388; break;
+            case 388: index = 390; break;
+            case 391: index = 395; break;
+            case 395: index = 398; break;
+            case 398: index = 400; break;
+            case 400: index = 402; break;
+            case 526: index = 528; break;
+            case 385: index = 387; break;
+            case 387: index = 389; break;
+            case 389: index = 392; break;
+            case 392: index = 394; break;
+            default: index++;
+        }
+        showLine();
+    }
+    private boolean showChoices() {
+        switch (index) {
+            case 3: case 32: addChoice("Одягнути окуляри", index == 3 ? 4 : 35); addChoice("Залишити їх", index == 3 ? 4 : 35); return true;
+            case 23: addChoice("Подивитися", 26); addChoice("Залишитися", 26); return true;
+            case 43: addChoice("Запитати про список", 45); addChoice("Промовчати", 47); return true;
+            case 57: addChoice("Дати пограти годину", 63); addChoice("Не давати", 61); return true;
+            case 79: addChoice("Купити цукерки", 86); addChoice("Не купувати", 82); return true;
+            case 89: addChoice("Прогулятися лісом", 91); addChoice("Повернутися додому", 97); return true;
+            case 143: addChoice("Сказати правду", 145); addChoice("Промовчати", 148); return true;
+            case 193: addChoice("Піти до школи", 195); addChoice("Прогулятися лісом", 197); return true;
+            case 262: addChoice("Підійти", 266); addChoice("Залишитися", 264); return true;
+            case 321: addChoice("Зустрічатися", 327); addChoice("Відмовити", 323); return true;
+            case 380: addChoice("Бігти", 382); addChoice("Залишитися", 385); return true;
+            case 394: addChoice("Бігти", 395); addChoice("Залишитися", 397); return true;
+            case 402: addChoice("Кинути камінь", 409); addChoice("Бігти далі", 408); return true;
+            case 524: addChoice("Кричати", 526); addChoice("Мовчати", 529); return true;
+            case 575: addChoice("Звернутися до лікаря", 577); addChoice("Не звертатися", 583); return true;
+            case 588: addChoice("Купатися", 596); addChoice("Залишитися на березі", 593); return true;
+            default: return false;
+        }
+    }
+    private void addChoice(String label, int target) {
+        Button button = new Button(this);
+        button.setText(label); button.setTextColor(Color.WHITE); button.setTextSize(15);
+        button.setAllCaps(false); button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        GradientDrawable shape = new GradientDrawable(); shape.setColor(Color.rgb(111, 62, 93)); shape.setCornerRadius(16 * getResources().getDisplayMetrics().density);
+        button.setBackground(shape);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(0, 4, 0, 4); button.setLayoutParams(params);
+        button.setOnClickListener(v -> { if (target < 0) { finish(); return; } history.add(index); index = target; showLine(); });
+        choices.addView(button);
+    }
+    private void updateBackground() {
+        int image = R.drawable.boy_room;
+        if (index >= 35 && index < 66) image = R.drawable.kitchen;
+        else if (index >= 66 && index < 101) image = R.drawable.forest_summer;
+        else if (index >= 101 && index < 163) image = R.drawable.house;
+        else if (index >= 163 && index < 189) image = R.drawable.forest_snowy1;
+        else if (index >= 189 && index < 255) image = R.drawable.forest_summer;
+        else if (index >= 255) image = R.drawable.school;
+        bg.setBackgroundResource(image);
+    }
+    private void showHistory() {
+        handler.removeCallbacksAndMessages(null);
+        StringBuilder text = new StringBuilder();
+        for (int i : history) if (i >= 0 && i < textArray.size()) text.append(textArray.get(i).text).append("\n\n");
+        if (text.length() == 0) text.append("Історія поки порожня.");
+        AlertDialog historyDialog = new AlertDialog.Builder(this).setTitle("Історія").setMessage(text.toString()).setPositiveButton("Закрити", null).create();
+        historyDialog.setOnDismissListener(d -> resumeAfterSlots());
+        historyDialog.show();
+    }
+    private void save() {
+        showSlots(true);
+    }
+    private void load() {
+        showSlots(false);
+    }
+    private void showSlots(boolean saving) {
+        // A modal must not let automatic reading advance behind it.
+        if (typing) finishTyping();
+        handler.removeCallbacksAndMessages(null);
+        SharedPreferences saves = getSharedPreferences(SAVE, Context.MODE_PRIVATE);
+        if (saves.contains("index") && !saves.contains("slot_1_index")) {
+            saves.edit().putInt("slot_1_index", saves.getInt("index", 0))
+                    .putString("slot_1_history", saves.getString("history", ""))
+                    .putLong("slot_1_time", 0L).remove("index").remove("history").apply();
+        }
+        String[] labels = new String[6];
+        for (int slot = 1; slot <= labels.length; slot++) {
+            String key = "slot_" + slot + "_";
+            if (!saves.contains(key + "index")) {
+                labels[slot - 1] = "Слот " + slot + " · порожній";
             } else {
-                nameElement.setText("Кейт");
+                long time = saves.getLong(key + "time", 0L);
+                String date = time == 0 ? "попереднє збереження"
+                        : android.text.format.DateFormat.getMediumDateFormat(this).format(new Date(time))
+                        + " " + android.text.format.DateFormat.getTimeFormat(this).format(new Date(time));
+                int savedIndex = saves.getInt(key + "index", 0);
+                labels[slot - 1] = "Слот " + slot + " · " + date + "\nРепліка " + (savedIndex + 1);
             }
-
-            textElement.setText("");
-            String textToAnimate = pair.text;
-            animationInProgress = true;
-            new Handler().postDelayed(new Runnable() {
-                int i = 0;
-
-                @Override
-                public void run() {
-                    if (i < textToAnimate.length()) {
-                        textElement.append(String.valueOf(textToAnimate.charAt(i)));
-                        i++;
-                        new Handler().postDelayed(this, delayBetweenCharacters);
-                    } else {
-                        textIndex++;
-                        animationInProgress = false;
-                        new Handler().postDelayed(new Runnable() {
-                            @Override
-                            public void run() {
-                                animateText(); // Call the method recursively to show the next text
-                            }
-                        }, delayBetweenTexts);
-                    }
-                }
-            }, delayBetweenCharacters);
-        } else {
-            textElement.setText("");
         }
+        final boolean[] confirming = {false};
+        AlertDialog chooser = new AlertDialog.Builder(this)
+                .setTitle(saving ? "Зберегти гру" : "Завантажити гру")
+                .setItems(labels, (d, which) -> {
+                    int slot = which + 1;
+                    if (saving && saves.contains("slot_" + slot + "_index")) {
+                        confirming[0] = true;
+                        AlertDialog confirm = new AlertDialog.Builder(this)
+                                .setTitle("Перезаписати збереження?")
+                                .setMessage("Поточний вміст слоту " + slot + " буде замінено.")
+                                .setNegativeButton("Скасувати", null)
+                                .setPositiveButton("Зберегти", (dialog, button) -> saveSlot(slot))
+                                .create();
+                        confirm.setOnDismissListener(ignored -> resumeAfterSlots());
+                        confirm.show();
+                    } else if (saving) saveSlot(slot);
+                    else loadSlot(slot);
+                })
+                .setNegativeButton("Скасувати", null).create();
+        chooser.setOnDismissListener(ignored -> { if (!confirming[0]) resumeAfterSlots(); });
+        chooser.show();
+    }
+    private void resumeAfterSlots() {
+        handler.removeCallbacksAndMessages(null);
+        if (hidden || stopped) return;
+        if (typing) {
+            handler.post(typeCharacter);
+        } else if (auto && choices.getChildCount() == 0 && index < textArray.size()) {
+            handler.postDelayed(this::advance, PreferenceConfig.getAutoDelay(this));
+        }
+    }
+    private void saveSlot(int slot) {
+        StringBuilder visited = new StringBuilder();
+        for (int i : history) { if (visited.length() > 0) visited.append(','); visited.append(i); }
+        String key = "slot_" + slot + "_";
+        getSharedPreferences(SAVE, Context.MODE_PRIVATE).edit().putInt(key + "index", index)
+                .putString(key + "history", visited.toString()).putLong(key + "time", System.currentTimeMillis()).apply();
+        Toast.makeText(this, "Збережено у слот " + slot, Toast.LENGTH_SHORT).show();
+    }
+    private void loadSlot(int slot) {
+        SharedPreferences save = getSharedPreferences(SAVE, Context.MODE_PRIVATE);
+        String key = "slot_" + slot + "_";
+        if (!save.contains(key + "index")) { Toast.makeText(this, "Цей слот порожній", Toast.LENGTH_SHORT).show(); return; }
+        index = Math.max(0, Math.min(textArray.size(), save.getInt(key + "index", 0)));
+        history.clear();
+        for (String item : save.getString(key + "history", "").split(",")) {
+            try { int i = Integer.parseInt(item); if (i >= 0 && i < textArray.size()) history.add(i); } catch (NumberFormatException ignored) { }
+        }
+        showLine(); Toast.makeText(this, "Гру завантажено", Toast.LENGTH_SHORT).show();
     }
 
     private void initializeTextArray() {
@@ -932,12 +1028,4 @@ public class Game_First_Activity extends MainActivity {
         textArray.add(new Pair(646, ".", "*И от того Вани, который был раньше - уже ничего не осталось*", null));
 
     }
-    protected void finalize(){
-        //
-    }
-
-
-        // Додати інші пари за необхідності
-
-
 }

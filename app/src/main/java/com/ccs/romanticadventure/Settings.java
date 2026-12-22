@@ -1,151 +1,90 @@
 package com.ccs.romanticadventure;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.SharedPreferences;
-import android.content.pm.ActivityInfo;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.CompoundButton;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
-
-import androidx.appcompat.app.AppCompatActivity;
-
 import com.ccs.romanticadventure.data.PreferenceConfig;
 
-public class Settings extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener, CompoundButton.OnCheckedChangeListener {
+public class Settings extends Activity {
+    private MediaPlayer player;
+    private float volume;
+    private TextView volumeText;
 
-    private MediaPlayer mediaPlayer;
-    private SeekBar seekBar;
-    private TextView volumeTextView, typeAnim;
-    float volumeLvl;
-    Switch switch_anim_value;
-    boolean type;
-
-    @SuppressLint("MissingInflatedId")
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
         setContentView(R.layout.activity_settings);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        volumeLvl = PreferenceConfig.getVolumeLevel(this);
-        type = PreferenceConfig.getAnimSwitchValue(this);
-        mediaPlayer = MediaPlayer.create(this, R.raw.intro);
-        mediaPlayer.setLooping(true);
-        mediaPlayer.start();
-        mediaPlayer.setVolume(volumeLvl, volumeLvl);
-        switch_anim_value = findViewById(R.id.switch_anim);
-        typeAnim = findViewById(R.id.type_anim_value_text);
-        seekBar = findViewById(R.id.volume_set);
-        volumeTextView = findViewById(R.id.volume_text);
-
-        View decorView = getWindow().getDecorView();
-        int uiOptions = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_FULLSCREEN;
-        decorView.setSystemUiVisibility(uiOptions);
-
-        if (type) {
-            switch_anim_value.setChecked(true);
-            volumeTextView.setText(R.string.auto);
-        } else {
-            switch_anim_value.setChecked(false);
-            volumeTextView.setText(R.string.touching);
-        }
-
-    }
-
-
-    private void initializeSeekBar() {
-
-        seekBar.setMax(100); // Встановіть максимальне значення, ви можете взяти те, яке вам потрібно
-        seekBar.setProgress((int) (volumeLvl * 100));
-        System.out.println("ініціалізація" + (int) volumeLvl);
-
-
-        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                volumeLvl = (float) progress / 100; // Оновлюємо значення volumeLvl
-                System.out.println("aaaaaaaaaaaaaaaaaaaaa" + volumeLvl);
-                updateVolume(); // Передаємо нове значення у метод updateVolume
-                PreferenceConfig.setVolumeLevel(getApplicationContext(), volumeLvl);
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-                // Необов'язково реагувати на початок взаємодії з ползунком
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-                // Необов'язково реагувати на завершення взаємодії з ползунком
-                PreferenceConfig.setVolumeLevel(getApplicationContext(), volumeLvl);
-
-            }
-        });
-    }
-
-
-    private void updateVolume() {
-        mediaPlayer.setVolume(volumeLvl, volumeLvl);
-        volumeTextView.setText("Гучність: " + (int) (volumeLvl * 100) + "%");
-
-    }
-
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        mediaPlayer.release(); // Важливо звільнити ресурси mediaPlayer
-
-    }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-        mediaPlayer.release(); // Важливо звільнити ресурси mediaPlayer
-
-    }
-
-    @Override
-    public void onBackPressed() {
-        super.onBackPressed();
-        PreferenceConfig.setVolumeLevel(getApplicationContext(), volumeLvl);
-        finish();
-        overridePendingTransition(0, 0);
-    }
-
-    @Override
-    protected void onStart() {
-        super.onStart();
-        initializeSeekBar();
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        volume = Math.max(0f, Math.min(1f, PreferenceConfig.getVolumeLevel(this)));
+        volumeText = findViewById(R.id.volume_text);
+        SeekBar seek = findViewById(R.id.volume_set);
+        seek.setProgress(Math.round(volume * 100));
         updateVolume();
-        if (switch_anim_value != null) {
-            switch_anim_value.setOnCheckedChangeListener((CompoundButton.OnCheckedChangeListener) this);
-        }
-
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                volume = progress / 100f;
+                PreferenceConfig.setVolumeLevel(Settings.this, volume);
+                updateVolume();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+        Switch auto = findViewById(R.id.switch_anim);
+        auto.setChecked(PreferenceConfig.getAnimSwitchValue(this));
+        TextView speedLabel = findViewById(R.id.text_speed_label);
+        SeekBar speed = findViewById(R.id.text_speed);
+        speed.setProgress(75 - PreferenceConfig.getTextDelay(this));
+        updateSpeedLabel(speedLabel, speed.getProgress());
+        speed.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                PreferenceConfig.setTextDelay(Settings.this, 75 - progress);
+                updateSpeedLabel(speedLabel, progress);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+        TextView delayLabel = findViewById(R.id.auto_delay_label);
+        SeekBar delay = findViewById(R.id.auto_delay);
+        delay.setProgress((PreferenceConfig.getAutoDelay(this) - 1000) / 500);
+        updateDelayLabel(delayLabel, delay.getProgress());
+        delay.setEnabled(auto.isChecked());
+        auto.setOnCheckedChangeListener((button, checked) -> {
+            PreferenceConfig.setAnimSwitchValue(this, checked);
+            delay.setEnabled(checked);
+        });
+        delay.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                PreferenceConfig.setAutoDelay(Settings.this, 1000 + progress * 500);
+                updateDelayLabel(delayLabel, progress);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+        findViewById(R.id.back).setOnClickListener(v -> finish());
     }
-
-    @Override
-    public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
-        volumeLvl = PreferenceConfig.getVolumeLevel(this);
-
+    private void updateSpeedLabel(TextView label, int progress) {
+        label.setText(progress == 75 ? "Швидкість тексту  ·  миттєво" : "Швидкість тексту  ·  " + Math.round(progress * 100f / 75) + "%");
     }
-
-    @Override
-    public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-        if (isChecked) {
-            type = true;
-            PreferenceConfig.setAnimSwitchValue(getApplicationContext(), type);
-        } else {
-            type = false;
-            PreferenceConfig.setAnimSwitchValue(getApplicationContext(), type);
-        }
+    private void updateDelayLabel(TextView label, int progress) {
+        int halfSeconds = 2 + progress;
+        label.setText("Пауза автопрокручування  ·  " + (halfSeconds / 2) + (halfSeconds % 2 == 0 ? "" : ",5") + " с");
     }
-
+    private void updateVolume() {
+        volumeText.setText("Гучність музики  ·  " + Math.round(volume * 100) + "%");
+        if (player != null) player.setVolume(volume, volume);
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        player = MediaPlayer.create(this, R.raw.intro);
+        if (player != null) { player.setLooping(true); player.setVolume(volume, volume); player.start(); }
+    }
+    @Override protected void onPause() {
+        if (player != null) { player.release(); player = null; }
+        super.onPause();
+    }
 }

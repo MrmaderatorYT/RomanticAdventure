@@ -1,112 +1,47 @@
 package com.ccs.romanticadventure;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
-import android.content.pm.ActivityInfo;
 import android.media.MediaPlayer;
 import android.os.Bundle;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.TextView;
-
-import androidx.appcompat.app.AppCompatActivity;
-
 import com.ccs.romanticadventure.data.PreferenceConfig;
 import com.ccs.romanticadventure.system.ExitConfirmationDialog;
 
-public class MainActivity extends Activity implements View.OnTouchListener {
-    TextView startGame, settings, info;
-    MediaPlayer mp;
-    float volume;
+public class MainActivity extends Activity {
+    private MediaPlayer player;
 
-    //метод, який створює екран
-    @SuppressLint("MissingInflatedId")
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
         setContentView(R.layout.activity_main);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
+        fullscreen();
+        findViewById(R.id.startBtn).setOnClickListener(v -> startActivity(new Intent(this, Game_First_Activity.class)));
+        findViewById(R.id.settings).setOnClickListener(v -> startActivity(new Intent(this, Settings.class)));
+        findViewById(R.id.info).setOnClickListener(v -> startActivity(new Intent(this, Info.class)));
+    }
+
+    private void fullscreen() {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        View decorView = getWindow().getDecorView();
-        int uiOptions = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_FULLSCREEN;
-        decorView.setSystemUiVisibility(uiOptions);
-
-
-        //фіксуємо орієнтацію яка не зміниться (альбомна)
-        info = findViewById(R.id.info);
-        settings = findViewById(R.id.settings);
-        startGame = findViewById(R.id.startBtn);
-        //завантажуємо дані, які нам потрібно
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
 
-
-    //Метод який завжди виконується при старті програми
-    @SuppressLint("ClickableViewAccessibility")
-    @Override
-    protected void onStart() {
-        super.onStart();
-        volume = PreferenceConfig.getVolumeLevel(this);
-        startGame.setOnTouchListener(MainActivity.this);
-        settings.setOnTouchListener(this);
-        info.setOnTouchListener(this);
-        //створюємо пісню, яка буде нескінченною
-        //і запускаємо
-        mp = MediaPlayer.create(this, R.raw.intro);
-        mp.setLooping(true);
-        mp.setVolume(volume, volume);
-        mp.start();
-
-
+    @Override protected void onResume() {
+        super.onResume();
+        player = MediaPlayer.create(this, R.raw.intro);
+        if (player != null) {
+            float volume = Math.max(0f, Math.min(1f, PreferenceConfig.getVolumeLevel(this)));
+            player.setLooping(true);
+            player.setVolume(volume, volume);
+            player.start();
+        }
     }
 
-
-    private void preferences() {
-        volume = PreferenceConfig.getVolumeLevel(this);
-    }
-
-    @Override
-    public void onBackPressed() {
-        ExitConfirmationDialog.showExitConfirmationDialog(this);
-    }
-
-    public void exit() {
-        finish(); // завершення актівіті
-    }
-
-    @Override
-    protected void onPause() {
+    @Override protected void onPause() {
+        if (player != null) { player.release(); player = null; }
         super.onPause();
-        releaseMediaPlayer();
     }
 
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        releaseMediaPlayer();
-    }
-
-    private void releaseMediaPlayer() {
-        if (mp != null) {
-            mp.release();
-            mp = null;
-        }
-    }
-
-    @Override
-    public boolean onTouch(View v, MotionEvent event) {
-        if (v.getId() == R.id.startBtn){
-            startActivity(new Intent(MainActivity.this, Game_First_Activity.class));
-            overridePendingTransition(0, 0);
-        }else if (v.getId() == R.id.settings){
-            startActivity(new Intent(MainActivity.this, Settings.class));
-            overridePendingTransition(0, 0);
-        } else if (v.getId() == R.id.info) {
-            startActivity(new Intent(MainActivity.this, Info.class));
-            overridePendingTransition(0, 0);
-        }
-        return false;
-    }
+    @Override public void onBackPressed() { ExitConfirmationDialog.showExitConfirmationDialog(this); }
+    public void exit() { finish(); }
 }

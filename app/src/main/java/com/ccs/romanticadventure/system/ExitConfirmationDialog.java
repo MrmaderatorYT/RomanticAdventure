@@ -4,7 +4,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 
-import com.ccs.romanticadventure.MainActivity;
+import android.app.Activity;
 
 public class ExitConfirmationDialog {
 
@@ -15,12 +15,12 @@ public class ExitConfirmationDialog {
             @Override
             public void onClick(DialogInterface dialog, int which) {
                 // Тут можна додати просто finish(), а не створювати функцію exit
-                if (context instanceof MainActivity) {
-                    ((MainActivity) context).exit();
+                if (context instanceof Activity) {
+                    ((Activity) context).finish();
                 }
             }
         });
-        builder.setNegativeButton("Відмна", new DialogInterface.OnClickListener() {
+        builder.setNegativeButton("Скасувати", new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dialog, int which) {
                 // Закриваємо діалогове вікно
